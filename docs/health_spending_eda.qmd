@@ -1,0 +1,169 @@
+---
+title: "Health spending analysis"
+format: html
+editor: visual
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+library(tidyverse)
+library(WDI)
+library(ggrepel)
+library(skimr)
+
+set_theme(theme_light())
+```
+
+# Reading the data from github
+
+```{r}
+financing_schemes <- read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2026/2026-04-21/financing_schemes.csv')
+health_spending <- read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2026/2026-04-21/health_spending.csv')
+spending_purpose <- read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2026/2026-04-21/spending_purpose.csv')
+
+```
+
+
+```{r}
+
+health_spending |> 
+    count(country_name)
+
+health_spending |> 
+    count(year) |> 
+    tail()
+
+health_spending |> 
+    count(expenditure_type)
+
+```
+
+# Check health expenditure type by country
+
+- Hungary
+- UK
+- Morocco
+
+```{r}
+    
+health_spending |> 
+    filter(iso3_code %in% c("HUN", "GBR", "MAR") ) |> 
+    ggplot() +
+    aes(x = year, y = value, color = country_name) +
+    geom_line() +
+    facet_wrap(~expenditure_type, scales = "free_y")
+    
+
+```
+
+
+```{r}
+skim(health_spending)
+```
+
+
+
+```{r}
+health_spending |> 
+    filter(iso3_code %in% c("HUN", "GBR", "MAR"),
+           indicator_code == "che_usd2023") |> 
+    ggplot() +
+    aes(x = year, y = value, color = country_name) +
+    geom_line() +
+    scale_y_log10()
+```
+
+# Get World Bank Data (GDP per capita, population)
+
+```{r}
+gdp <- 
+    WDI(indicator = "NY.GDP.PCAP.KD", country = "all", start = 2000, end = 2023) |> 
+    select(-country, -iso2c, iso3_code = iso3c, gdp = NY.GDP.PCAP.KD) |> 
+    tibble()
+
+pop <- 
+    WDI(indicator = "SP.POP.TOTL", country = "all", start = 2000, end = 2023) |> 
+    select(-country, -iso2c, iso3_code = iso3c, pop = SP.POP.TOTL) |> 
+    tibble()
+
+```
+
+
+# Enrich health spending data
+
+```{r}
+
+health <-
+    health_spending |> 
+    filter(indicator_code == "che_usd2023") |> 
+    left_join(gdp, by = c("iso3_code", "year")) |> 
+    left_join(pop, by = c("iso3_code", "year")) |> 
+    mutate(spending_pc = value / pop)
+
+```
+
+```{r}
+health |> 
+    filter(year == 2023) |> 
+    slice_max(spending_pc, n = 10) |> 
+    mutate(country_name = fct_reorder(country_name, spending_pc)) |> 
+    ggplot() +
+    aes(x = spending_pc, y = country_name) +
+    geom_col(fill = "darkgreen") +
+    labs(title = "The highest health spending countries per capita",
+         x = "Health spending (USD) in capita",
+         y = NULL)
+    
+```
+
+
+
+```{r}
+health |> 
+    filter(year == 2023) |> 
+    ggplot() +
+    aes(x = gdp, y = spending_pc, label = iso3_code) +
+    geom_point(alpha = .5) +
+    geom_text_repel(alpha = .5) +
+    scale_x_log10() +
+    scale_y_log10() +
+    labs(y = "Health spending (US$) per capita",
+         title = "Association between GDP and health spending")
+
+
+cor.test(health$gdp, health$spending_pc)
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
